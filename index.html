@@ -223,7 +223,8 @@ const inWin=p=>{const n=nowS(),d=WIN[pref.when]?.[1];return p.e>=n&&p.s<=(d?plus
 const inTime=g=>g.ph.some(inWin),match=g=>{const q=norm($('q').value);return!q||norm(g.road+' '+g.parish+' '+g.by+' '+g.proj).includes(q)};
 const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[’'`.]/g,'').toLowerCase().trim();
 const ORD=['minor','oneway','delay','closed'];
-const map=(SNAP?CanvasMap:window.maplibregl?LiveMap:()=>null)($('map'),{onMove:()=>place(),onTap:id=>{if(id)pick(id);else if(sel)pick(null);else{shut()}}});
+const startMap=(box,on)=>{try{return SNAP?CanvasMap(box,on):window.maplibregl?LiveMap(box,on):null}catch(e){console.warn('Map:',e);return null}};
+const map=startMap($('map'),{onMove:()=>place(),onTap:id=>{if(id)pick(id);else if(sel)pick(null);else{shut()}}});
 $('cred').innerHTML=SNAP?'Roads and base map: Government of Jersey':'Road works: <a href="https://roadworks.gov.je/trafficreport/">Government of Jersey</a> · <a href="https://openfreemap.org">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/">OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 
 const LABS=SNAP?[['St Helier',42050,65750,0],['St Aubin',37500,65900,0],['Gorey',47650,67050,0],['St Ouen',34700,71100,0],['St Mary',37700,71500,0],['St John',39900,72150,0],['Trinity',43000,70700,0],['St Martin',46100,69250,0],['St Peter',36300,68700,0],['St Lawrence',39300,68600,0],['St Saviour',43800,67200,0],['Grouville',46100,65400,0],['St Clement',45800,64200,0],['St Brelade',36000,65300,0],['Airport',35550,67800,0]]:[];
