@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Jersey road works with routes (test)</title>
+<meta name="claude:search" content="Full-screen live map of road closures, delays, one-way systems and road works in Jersey, Channel Islands. Tap a highlighted road for its dates, traffic control and who is responsible. Road works map, traffic map, roadworks tracker.">
+<meta name="theme-color" content="#a0cde2">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700;800&display=swap">
+<!--MAPLIBRE-->
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css">
+<!--/MAPLIBRE-->
+<style>
+:root{color-scheme:light;--ink:#16191d;--soft:#5b636c;--line:#e3e6e8;--card:#fff;--closed:#c8102e;--delay:#f0a000;--oneway:#0a5bb0;--minor:#6d757d;
+--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);--shadow:0 2px 6px #0002,0 6px 22px #0002}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;overflow:hidden;background:#a0cde2;color:var(--ink);font:16px/1.4 Overpass,system-ui,sans-serif}
+button,input{font:inherit;color:inherit}button{cursor:pointer;border:0;background:none}
+:focus-visible{outline:3px solid #1a73e8;outline-offset:2px}
+#map{position:fixed;inset:0;touch-action:none}
+#map>canvas{position:absolute;inset:0;width:100%;height:100%}
+#pins{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:3}
+.pin{position:absolute;left:0;top:0;width:44px;height:44px;margin:-22px;padding:8px;pointer-events:auto;border-radius:50%}
+.pin svg{width:28px;height:28px;display:block;filter:drop-shadow(0 1px 2px #0006)}
+.pin.on{z-index:2;padding:2px}.pin.on svg{width:40px;height:40px}
+#top{position:fixed;z-index:5;top:calc(12px + var(--sat));left:12px;right:12px;max-width:420px}
+#bar{display:flex;align-items:center;height:52px;background:var(--card);border-radius:26px;box-shadow:var(--shadow);padding:0 4px 0 18px}
+#q{flex:1;border:0;background:none;height:100%;font-size:17px;outline:0}
+#bar:focus-within{outline:3px solid #1a73e8}
+#q::placeholder{color:var(--soft)}
+.ic{width:44px;height:44px;display:grid;place-items:center;border-radius:50%;flex:none}
+.ic svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#fil{margin-top:8px;background:var(--card);border-radius:20px;box-shadow:var(--shadow);padding:16px}
+#fil h2{font-size:15px;margin:0 0 8px;font-weight:700}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);background:#eef0f1;border-radius:12px;padding:3px;margin-bottom:16px}
+.seg button{height:42px;border-radius:10px;font-weight:600;font-size:15px}
+.seg [aria-pressed=true]{background:#fff;box-shadow:0 1px 3px #0003}
+.tog{display:flex;align-items:center;gap:12px;width:100%;min-height:46px;text-align:left;padding:0}
+.tog svg.s{width:26px;height:26px;flex:none}.tog span{flex:1}.tog b{font-weight:600;color:var(--soft)}
+.tog i{width:42px;height:26px;border-radius:13px;background:#c5cacf;position:relative;flex:none;transition:background .15s}
+.tog i::after{content:"";position:absolute;width:20px;height:20px;border-radius:50%;background:#fff;top:3px;left:3px;transition:transform .15s}
+.tog[aria-checked=true] i{background:#1b7f4b}.tog[aria-checked=true] i::after{transform:translateX(16px)}
+#sheet{position:fixed;z-index:6;left:0;right:0;bottom:0;background:var(--card);border-radius:22px 22px 0 0;box-shadow:0 -3px 24px #0003;max-height:min(66dvh,620px);display:flex;flex-direction:column;padding-bottom:var(--sab)}
+#peek{display:flex;align-items:center;gap:16px;width:100%;min-height:62px;padding:8px 18px;text-align:left;flex:none}
+#peek strong{font-size:17px;font-weight:700;display:block;line-height:1.25}
+#peek small{font-size:14px;color:var(--soft);display:block}
+#peek small.warn{color:#a33a00;font-weight:600}
+#peek>span{flex:1}#peek>svg{width:22px;fill:none;stroke:var(--soft);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s}
+#sheet.open #peek>svg{transform:rotate(180deg)}
+#body{overflow-y:auto;overscroll-behavior:contain;border-top:1px solid var(--line)}
+.row{display:flex;gap:14px;align-items:center;width:100%;text-align:left;padding:11px 18px;border-bottom:1px solid var(--line)}
+.row svg{width:32px;height:32px;flex:none}.row span{flex:1}.row strong{display:block;font-weight:600;line-height:1.25}.row small{font-size:14px;color:var(--soft)}
+.empty{padding:26px 18px;color:var(--soft)}
+#det{padding:16px 18px 18px;overflow-y:auto;overscroll-behavior:contain}
+#det header{display:flex;gap:14px;align-items:flex-start}
+#det header>svg{width:46px;height:46px;flex:none}#det header div{flex:1}
+#det .k{font-weight:700;font-size:15px}
+#det h1{font-size:23px;line-height:1.15;margin:1px 0 2px;font-weight:800;text-wrap:balance}
+#det header p{margin:0;color:var(--soft)}
+.until{margin:16px 0 14px}.until b{font-size:19px;font-weight:700;display:block}
+.until small{font-size:14px;color:var(--soft)}
+.prog{height:6px;border-radius:3px;background:#e6e9eb;margin:8px 0 5px;overflow:hidden}.prog i{display:block;height:100%;border-radius:3px}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 18px;margin:0;border-top:1px solid var(--line);padding-top:13px}
+dt{color:var(--soft)}dd{margin:0;font-weight:600}
+.more{margin-top:14px;display:flex;flex-wrap:wrap;gap:8px}
+.more button,.more a{min-height:44px;padding:0 16px;border-radius:22px;background:#eef0f1;font-weight:600;font-size:15px;display:inline-flex;align-items:center;color:var(--ink);text-decoration:none}
+.fab{position:fixed;z-index:4;right:12px;bottom:calc(var(--peek,64px) + 12px);width:48px;height:48px;background:var(--card);box-shadow:var(--shadow)}
+#cred{position:fixed;z-index:4;left:10px;bottom:calc(var(--peek,64px) + 6px);font-size:11px;color:#2b3b45;text-shadow:0 0 3px #fff,0 0 3px #fff}
+#cred a{color:inherit}
+#go{bottom:calc(var(--peek,64px) + 68px);background:#5b21a6;color:#fff}
+#rt{padding:14px 18px 18px;overflow-y:auto;overscroll-behavior:contain}
+#rt header{display:flex;align-items:center;gap:10px;margin-bottom:8px}#rt h2{flex:1;margin:0;font-size:20px;font-weight:800}
+.pt{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;text-align:left;padding:4px 12px;border:2px solid var(--line);border-radius:14px;margin-bottom:8px}
+.pt[aria-pressed=true]{border-color:#5b21a6;background:#f5f0fc}
+.pt b{width:26px;height:26px;border-radius:50%;background:#5b21a6;color:#fff;display:grid;place-items:center;font-size:14px;line-height:1;flex:none}.pt span{flex:1}.pt .no{color:var(--soft)}
+#rt label{display:flex;align-items:center;gap:12px;margin:4px 0 10px;color:var(--soft)}#rt input{flex:1;height:46px;border:2px solid var(--line);border-radius:12px;padding:0 10px;font-size:16px;background:#fff}
+#rt .big{font-size:26px;font-weight:800;line-height:1.15;margin:12px 0 2px}#rt .big small{font-size:17px;font-weight:600;color:var(--soft)}
+#rt p{margin:4px 0 8px}#rt .w{background:#fff4d6;border-radius:12px;padding:10px 12px;font-size:15px}
+#rt ol{margin:10px 0 0;padding:0;list-style:none;border-top:1px solid var(--line)}#rt li{display:flex;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}#rt li span{flex:1}#rt li small{color:var(--soft);font-size:14px}
+.flag{position:absolute;left:0;top:0;width:30px;height:30px;margin:-15px;border-radius:50%;background:#5b21a6;border:3px solid #fff;color:#fff;font:700 14px/24px Overpass,sans-serif;text-align:center;box-shadow:0 1px 5px #0007;z-index:4}
+.routing .pin{pointer-events:none}
+.solid{width:100%;min-height:50px;border-radius:25px;background:#5b21a6;color:#fff;font-weight:700;font-size:17px;margin:8px 0}
+#rt.dv{padding:10px 18px}.dvr{display:flex;align-items:center;gap:12px}.dvr>div{flex:1}.dvr strong{display:block;font-size:24px;font-weight:800;line-height:1.15}.dvr small{color:var(--soft);font-size:15px}.dvr small.off{color:#a33a00;font-weight:700}
+.dvr button{min-height:48px;padding:0 20px;border-radius:24px;background:#eef0f1;font-weight:700}
+.lab{position:absolute;left:0;top:0;font-size:13px;font-weight:700;color:#4c5860;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;white-space:nowrap}
+.maplibregl-ctrl-bottom-right{bottom:calc(var(--peek,64px) + 118px)!important}.maplibregl-ctrl-group{border-radius:50%!important;overflow:hidden}.maplibregl-ctrl-group button{width:48px!important;height:48px!important}
+@media(min-width:760px){#sheet{left:12px;right:auto;bottom:12px;width:420px;border-radius:22px;max-height:calc(100dvh - 100px)}.fab{bottom:16px}#go{bottom:72px}.maplibregl-ctrl-bottom-right{bottom:122px!important}#cred{left:auto;right:76px;bottom:12px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="map" role="application" aria-label="Map of Jersey with road works highlighted"></div>
+<div id="pins"></div>
+<div id="top">
+  <div id="bar"><input id="q" type="search" placeholder="Search a road or parish" aria-label="Search a road or parish" autocomplete="off">
+  <button class="ic" id="fb" aria-label="Filters" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button></div>
+  <div id="fil" hidden><h2>When</h2><div class="seg" id="seg"></div><h2>Show</h2><div id="togs"></div></div>
+</div>
+<button class="ic fab" id="home" aria-label="Show the whole island"><svg viewBox="0 0 24 24"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/></svg></button>
+<button class="ic fab" id="go" aria-label="Plan a route around road works"><svg viewBox="0 0 24 24"><circle cx="6" cy="19" r="2.4"/><circle cx="18" cy="5" r="2.4"/><path d="M8.4 19H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.6"/></svg></button>
+<div id="cred"></div>
+<section id="sheet" aria-label="Road works">
+  <button id="peek" aria-expanded="false"><span><strong id="sum">Loading road works…</strong><small id="upd" role="status">Contacting gov.je</small></span><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button>
+  <div id="body" hidden></div><div id="det" hidden></div><div id="rt" hidden></div>
+</section>
+<!--MAPLIBRE-->
+<script src="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script>
+<!--/MAPLIBRE-->
+<!--SNAP-->
+<script>
+{
+'use strict';
+const $=i=>document.getElementById(i),SNAP=window.SNAP||null;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+
+/* ---------- 1. Where the data comes from ---------- */
+const FEED='https://roadworks.gov.je/arcgis/rest/services/JSW/MapServer/3/query';
+const REPORT='https://roadworks.gov.je/trafficreport/';
+const REFRESH_MS=5*60*1000;
+const FIELDS='PROJID,Promoter,Location,Type,S_DATE,E_DATE,Timing,TIA,WorkType,STATUS';
+// Jobs in these states are over, or not agreed yet, so they stay off the map.
+const HIDE=new Set(['Finished','Pending','Planned (unreserved)','Planned (reserved)','Cancelled','Canceled','Refused','Rejected','Withdrawn','Draft','Expired']);
+
+// The feed writes times as "20261224 0830" in island time, so everything is compared that way.
+const stamp=d=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Jersey',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(d).map(x=>[x.type,x.value]));return `${p.year}${p.month}${p.day} ${p.hour}${p.minute}`};
+const toDate=s=>new Date(Date.UTC(+s.slice(0,4),+s.slice(4,6)-1,+s.slice(6,8),+s.slice(9,11)||0,+s.slice(11,13)||0));
+const nowS=()=>SNAP?SNAP.at:stamp(new Date());
+const plus=(s,days)=>{const d=toDate(s);d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10).replace(/-/g,'')+' 2359'};
+const day=s=>toDate(s).toLocaleDateString('en-GB',{timeZone:'UTC',weekday:'short',day:'numeric',month:'short',year:s.slice(0,4)===nowS().slice(0,4)?undefined:'numeric'});
+const clock=s=>s.slice(9,11)+':'+s.slice(11,13);
+
+/* Jersey Transverse Mercator (EPSG:3109) metres -> longitude/latitude */
+const toLL=(()=>{const a=6378137,f=1/298.257222101,e2=f*(2-f),ep=e2/(1-e2),k=.9999999,la0=49.225*Math.PI/180,lo0=-2.135*Math.PI/180;
+ const M=p=>a*((1-e2/4-3*e2**2/64-5*e2**3/256)*p-(3*e2/8+3*e2**2/32+45*e2**3/1024)*Math.sin(2*p)+(15*e2**2/256+45*e2**3/1024)*Math.sin(4*p)-(35*e2**3/3072)*Math.sin(6*p));
+ const M0=M(la0),e1=(1-Math.sqrt(1-e2))/(1+Math.sqrt(1-e2));
+ return(x,y)=>{const mu=(M0+(y-70000)/k)/(a*(1-e2/4-3*e2**2/64-5*e2**3/256));
+  const p=mu+(3*e1/2-27*e1**3/32)*Math.sin(2*mu)+(21*e1**2/16-55*e1**4/32)*Math.sin(4*mu)+(151*e1**3/96)*Math.sin(6*mu);
+  const s=Math.sin(p),c=Math.cos(p),t=Math.tan(p)**2,C=ep*c*c,N=a/Math.sqrt(1-e2*s*s),R=a*(1-e2)/(1-e2*s*s)**1.5,D=(x-40000)/(N*k);
+  const lat=p-(N*Math.tan(p)/R)*(D**2/2-(5+3*t+10*C-4*C*C-9*ep)*D**4/24),lon=lo0+(D-(1+2*t+C)*D**3/6)/c;
+  return[lon*180/Math.PI,lat*180/Math.PI]}})();
+
+/* longitude/latitude -> Jersey metres */
+const toXY=(()=>{const a=6378137,f=1/298.257222101,e2=f*(2-f),ep=e2/(1-e2),k=.9999999,R=Math.PI/180;
+ const M=p=>a*((1-e2/4-3*e2**2/64-5*e2**3/256)*p-(3*e2/8+3*e2**2/32+45*e2**3/1024)*Math.sin(2*p)+(15*e2**2/256+45*e2**3/1024)*Math.sin(4*p)-(35*e2**3/3072)*Math.sin(6*p));
+ return(lon,lat)=>{const p=lat*R,s=Math.sin(p),c=Math.cos(p),t=Math.tan(p)**2,C=ep*c*c,N=a/Math.sqrt(1-e2*s*s),A=(lon+2.135)*R*c;
+  return[40000+k*N*(A+(1-t+C)*A**3/6),70000+k*(M(p)-M(49.225*R)+N*Math.tan(p)*(A*A/2+(5-t+9*C+4*C*C)*A**4/24))]}})();
+
+function jsonp(u){return new Promise((ok,no)=>{const n='cb'+Math.random().toString(36).slice(2),s=document.createElement('script'),end=()=>{clearTimeout(t);delete window[n];s.remove()};
+ const t=setTimeout(()=>{end();no(new Error('timed out'))},20000);window[n]=j=>{end();ok(j)};s.onerror=()=>{end();no(new Error('unreachable'))};s.src=u+'&callback='+n;document.head.append(s)})}
+async function ask(url,params){const u=url+'?'+new URLSearchParams({...params,returnGeometry:'true',geometryPrecision:'1',f:'json'});let j;
+ try{const r=await fetch(u,{signal:AbortSignal.timeout?.(30000)});if(!r.ok)throw new Error(r.status);j=await r.json()}catch(e){j=await jsonp(u)}
+ if(j.error||!Array.isArray(j.features))throw new Error(j.error?.message||'unexpected answer');return j}
+async function pull(){
+ if(SNAP)return SNAP.data;
+ const n=nowS(),where=`E_DATE>='${n.slice(0,8)}' AND S_DATE<='${plus(n,30)}' AND STATUS<>'Finished'`;
+ const u=FEED+'?'+new URLSearchParams({where,outFields:FIELDS,returnGeometry:'true',geometryPrecision:'1',f:'json'});
+ let j;try{const r=await fetch(u,{cache:'no-store',signal:AbortSignal.timeout?.(20000)});if(!r.ok)throw new Error(r.status);j=await r.json()}catch(e){j=await jsonp(u)}
+ if(j.error||!Array.isArray(j.features))throw new Error(j.error?.message||'unexpected answer');
+ return j}
+
+/* ---------- 2. Turning records into jobs ---------- */
+const CAT={closed:{n:'Road closures',c:'#c8102e'},delay:{n:'Delays and lane restrictions',c:'#f0a000'},oneway:{n:'One-way systems',c:'#0a5bb0'},minor:{n:'Minor works',c:'#6d757d'}};
+const catOf=t=>/road clos/i.test(t)?'closed':/divers/i.test(t)?'diversion':/one way/i.test(t)?'oneway':/^(no tm|signing only)$/i.test(t)?'minor':'delay';
+const NICE={'Road Closure':'Road closed','One Way (All Vehicles)':'One way, all vehicles','One Way (Cars / Light Vehicles)':'One way, cars and light vehicles','One Way':'One way','Portable Signals':'Temporary traffic lights','Give/Take':'Give and take','Stop/Go (1 Man)':'Stop/go boards','Stop/Go (2 Men)':'Stop/go boards','Lanes Reduced':'Reduced road width','Lane Closure':'Lane closed','Contra-Flow':'Contraflow','Signing Only':'Signs only','No TM':'No traffic control'};
+const WHEN={'All Day':'All day','Btwn AM - PM Peak':'Off-peak, between the morning and evening rush','After PM Peak':'After the evening rush','Before AM Peak':'Before the morning rush'};
+const tidy=s=>String(s??'').replace(/`/g,'’').replace(/\bSt\.\s*/g,'St ').replace(/\s+/g,' ').trim();
+function build(j){
+ const m=new Map(),div=new Map();
+ for(const f of j.features){const a=f.attributes||{},paths=f.geometry?.paths;if(!paths?.length||HIDE.has(a.STATUS)||!a.S_DATE||!a.E_DATE)continue;
+  const cat=catOf(a.Type||''),lines=paths.map(p=>p.map(q=>[q[0],q[1]]));
+  if(cat==='diversion'){(div.get(a.PROJID)||div.set(a.PROJID,[]).get(a.PROJID)).push({s:a.S_DATE,e:a.E_DATE,lines});continue}
+  const loc=tidy(a.Location),i=loc.indexOf(' - '),parish=i>0?loc.slice(0,i):'',road=i>0?loc.slice(i+3):loc||'Unnamed road';
+  const id=[a.PROJID,loc,cat].join('|');let g=m.get(id);
+  if(!g)m.set(id,g={id,proj:a.PROJID,cat,road,parish,by:tidy(a.Promoter),work:tidy(a.WorkType),tia:a.TIA||'',lines:[],keys:new Set(),ph:new Map()});
+  for(const l of lines){const k=l.join(';');if(!g.keys.has(k)){g.keys.add(k);g.lines.push(l)}}
+  g.ph.set([a.Type,a.Timing,a.S_DATE,a.E_DATE].join('|'),{type:a.Type,timing:a.Timing,s:a.S_DATE,e:a.E_DATE})}
+ return{div,jobs:[...m.values()].map(g=>{g.ph=[...g.ph.values()];const L=g.lines.reduce((a,b)=>len(b)>len(a)?b:a);g.at=mid(L);g.box=bbox(g.lines);return g})}}
+const len=l=>l.reduce((s,p,i)=>i?s+Math.hypot(p[0]-l[i-1][0],p[1]-l[i-1][1]):0,0);
+const mid=l=>{let h=len(l)/2;for(let i=1;i<l.length;i++){const d=Math.hypot(l[i][0]-l[i-1][0],l[i][1]-l[i-1][1]);if(d>=h&&d)return[l[i-1][0]+(l[i][0]-l[i-1][0])*h/d,l[i-1][1]+(l[i][1]-l[i-1][1])*h/d];h-=d}return l[0]};
+const bbox=ls=>{const p=ls.flat(),x=p.map(q=>q[0]),y=p.map(q=>q[1]);return[Math.min(...x),Math.min(...y),Math.max(...x),Math.max(...y)]};
+
+/* ---------- 2b. Routing: runs on the phone, over the government's road network ---------- */
+const NETWORK='https://roadworks.gov.je/arcgis/rest/services/JSW/MapServer/18/query';
+const nk=p=>Math.round(p[0])+','+Math.round(p[1]);
+// Typical moving speed as a share of the limit, with a cap (mph). Lanes are often signed 40 but driven far slower.
+const PACE={1:[.85,40],2:[.75,34],3:[.7,28],4:[.7,21]};
+const HOLD={'Portable Signals':90,'Stop/Go (1 Man)':60,'Stop/Go (2 Men)':60,'Contra-Flow':60,'Give/Take':25,'Lane Closure':30,'Lanes Reduced':15};
+let net=null,netP=null;
+const drivable=a=>a.Hierarchy!=='Non Circulation'&&!/^(PED|Slipway|Cycle Path|Car Park)$/i.test(a.ROAD_TYPE||'');
+function makeNet(rows){const nodes=new Map(),edges=[];
+ for(const[name,cls,ow,mph,l]of rows){if(l.length<2)continue;const L=len(l),[q,cap]=PACE[cls]||PACE[4],e={i:edges.length,name,l,L,ow,a:nk(l[0]),b:nk(l[l.length-1]),v:Math.max(8,Math.min(cap,(mph||30)*q))*.44704};
+  e.x0=Math.min(...l.map(p=>p[0]));e.x1=Math.max(...l.map(p=>p[0]));e.y0=Math.min(...l.map(p=>p[1]));e.y1=Math.max(...l.map(p=>p[1]));edges.push(e);
+  (nodes.get(e.a)||nodes.set(e.a,[]).get(e.a)).push(e);if(e.b!==e.a)(nodes.get(e.b)||nodes.set(e.b,[]).get(e.b)).push(e)}
+ return{nodes,edges}}
+function loadNet(){return netP||(netP=(async()=>{
+ try{const c=JSON.parse(localStorage.getItem('jrw-net'));if(c&&Date.now()-c.t<14*864e5&&c.r.length>1000)return net=makeNet(c.r)}catch{}
+ const rows=[],step=1900;for(let a=0;a<30000;a+=step){const j=await ask(NETWORK,{where:`FID>=${a} AND FID<${a+step}`,outFields:'FIND_NAME,ROAD_TYPE,ROAD_CLASS,Oneway,SpeedLimit,Hierarchy',maxAllowableOffset:'1'});
+  if(!j.features.length)break;for(const f of j.features)if(drivable(f.attributes))for(const p of f.geometry?.paths||[])rows.push([tidy(f.attributes.FIND_NAME),+f.attributes.ROAD_CLASS||4,f.attributes.Oneway==='FT'?1:f.attributes.Oneway==='TF'?-1:0,f.attributes.SpeedLimit,p.map(q=>[q[0],q[1]])])}
+ if(!rows.length)throw new Error('no roads');try{localStorage.setItem('jrw-net',JSON.stringify({t:Date.now(),r:rows}))}catch{}
+ return net=makeNet(rows)})().catch(e=>{netP=null;throw e}))}
+// nearest point on a line: [distance, metres along]
+function near(l,p){let bd=1e9,ba=0,s=0;for(let i=1;i<l.length;i++){const a=l[i-1],b=l[i],dx=b[0]-a[0],dy=b[1]-a[1],n=Math.hypot(dx,dy),u=n?Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/n/n)):0,d=Math.hypot(a[0]+u*dx-p[0],a[1]+u*dy-p[1]);if(d<bd){bd=d;ba=s+u*n}s+=n}return[bd,ba]}
+const cut=(l,from,to)=>{const o=[];let s=0;for(let i=0;i<l.length;i++){if(i){const n=Math.hypot(l[i][0]-l[i-1][0],l[i][1]-l[i-1][1]);for(const m of[from,to])if(m>s&&m<s+n){const u=(m-s)/n;o.push([l[i-1][0]+(l[i][0]-l[i-1][0])*u,l[i-1][1]+(l[i][1]-l[i-1][1])*u])}s+=n}if(s>=from&&s<=to)o.push(l[i])}return o};
+const at=(l,m)=>{const c=cut(l,0,Math.max(.01,m));return c[c.length-1]||l[0]};
+// which road sections each job covers. A job line and a road line are the same stretch if one lies along the other.
+function cover(when){const C=new Map(),on=(l,m)=>[.2,.5,.8].every(q=>near(m,at(l,len(l)*q))[0]<6);
+ for(const g of all){if(g.cat==='minor')continue;const ph=g.ph.filter(p=>p.s<=when&&p.e>=when);if(!ph.length)continue;const hit=new Set();
+  for(const l of g.lines){const L=len(l),ka=nk(l[0]),kb=nk(l[l.length-1]),same=(net.nodes.get(ka)||[]).filter(e=>(e.a===ka&&e.b===kb||e.a===kb&&e.b===ka)&&Math.abs(e.L-L)<Math.max(5,L*.12));if(same.length){same.forEach(e=>hit.add(e));continue}
+   const b=bbox([l]);for(const e of net.edges)if(e.x1>b[0]-6&&e.x0<b[2]+6&&e.y1>b[1]-6&&e.y0<b[3]+6&&(e.L>15&&on(e.l,l)||L>15&&on(l,e.l)))hit.add(e)}
+  for(const e of hit){const c=C.get(e)||{hold:0,jobs:[]};C.set(e,c);c.jobs.push(g);if(g.cat==='closed')c.shut=true;else if(g.cat==='oneway')c.tmp=true;else c.hold+=Math.max(...ph.map(p=>HOLD[p.type]??30))/hit.size}}
+ return C}
+// the biggest joined-up set of open roads: anything outside it can only be reached through a closure
+function reach(C){let top=null;const seen=new Set();for(const s of net.edges){if(seen.has(s)||C.get(s)?.shut)continue;const g=new Set([s]),q=[s];seen.add(s);while(q.length){const e=q.pop();for(const n of[e.a,e.b])for(const x of net.nodes.get(n))if(!seen.has(x)&&!C.get(x)?.shut){seen.add(x);g.add(x);q.push(x)}}if(!top||g.size>top.size)top=g}return top}
+function snap(p,C,ok){let best=null;for(const e of net.edges){if(C.get(e)?.shut||ok&&!ok.has(e))continue;const dx=Math.max(e.x0-p[0],0,p[0]-e.x1),dy=Math.max(e.y0-p[1],0,p[1]-e.y1);if(best&&Math.hypot(dx,dy)>best.d)continue;const[d,m]=near(e.l,p);if(!best||d<best.d)best={e,d,m}}return best}
+const TURN=4,TMP=480; // seconds per junction; how hard to avoid a temporary one-way of unknown direction
+function solve(A,B,C,any){const ok=any?null:reach(C),S=snap(A,C,ok),T=snap(B,C,ok);if(!S||!T)return null;
+ const sec=(e,m)=>m/e.v+(C.get(e)?.hold||0)*m/(e.L||1),pen=(e,m)=>sec(e,m)+(C.get(e)?.tmp?TMP*Math.max(.25,m/(e.L||1)):0);
+ const D=new Map(),prev=new Map(),H=[],push=x=>{H.push(x);let i=H.length-1;while(i){const p=i-1>>1;if(H[p][0]<=H[i][0])break;[H[p],H[i]]=[H[i],H[p]];i=p}},pop=()=>{const t=H[0],x=H.pop();if(H.length){H[0]=x;let i=0;for(;;){let c=2*i+1;if(c>=H.length)break;if(c+1<H.length&&H[c+1][0]<H[c][0])c++;if(H[i][0]<=H[c][0])break;[H[i],H[c]]=[H[c],H[i]];i=c}}return t};
+ const relax=(n,d,step)=>{if(d<(D.get(n)??1e15)){D.set(n,d);prev.set(n,step);push([d,n])}};
+ let best=1e15,end=null;const fin=(d,x)=>{if(d<best){best=d;end=x}};
+ if(S.e===T.e&&(S.m<=T.m?S.e.ow>=0:S.e.ow<=0))fin(pen(S.e,Math.abs(S.m-T.m)),{n:null,s:{e:S.e,f:S.m,t:T.m}});
+ if(S.e.ow>=0)relax(S.e.b,pen(S.e,S.e.L-S.m),{e:S.e,f:S.m,t:S.e.L,from:null});if(S.e.ow<=0)relax(S.e.a,pen(S.e,S.m),{e:S.e,f:S.m,t:0,from:null});
+ while(H.length){const[d,n]=pop();if(d>D.get(n))continue;if(d>=best)break;
+  if(n===T.e.a&&T.e.ow>=0)fin(d+pen(T.e,T.m),{n,s:{e:T.e,f:0,t:T.m}});if(n===T.e.b&&T.e.ow<=0)fin(d+pen(T.e,T.e.L-T.m),{n,s:{e:T.e,f:T.e.L,t:T.m}});
+  for(const e of net.nodes.get(n)||[]){if(C.get(e)?.shut)continue;if(e.a===n&&e.ow>=0)relax(e.b,d+pen(e,e.L)+TURN,{e,f:0,t:e.L,from:n});if(e.b===n&&e.ow<=0)relax(e.a,d+pen(e,e.L)+TURN,{e,f:e.L,t:0,from:n})}}
+ if(!end)return null;const st=[end.s];let n=end.n;while(n!==null){const p=prev.get(n);st.unshift(p);n=p.from}
+ let time=0,dist=0;const lines=[],by=[],tmp=new Set(),slow=new Set(),used=new Set();
+ st.forEach((x,i)=>{const m=Math.abs(x.t-x.f);if(m<.5)return;time+=sec(x.e,m)+(i?TURN:0);dist+=m;used.add(x.e);const c=cut(x.e.l,Math.min(x.f,x.t),Math.max(x.f,x.t));if(x.f>x.t)c.reverse();if(c.length>1)lines.push(c);
+  const l=by[by.length-1];if(l&&l.n===x.e.name)l.m+=m;else by.push({n:x.e.name,m});for(const g of C.get(x.e)?.jobs||[])(g.cat==='oneway'?tmp:slow).add(g)});
+ return{time,dist,lines,by,tmp:[...tmp],slow:[...slow],used,cutA:snap(A,new Map()).e!==S.e&&S.d>25,cutB:snap(B,new Map()).e!==T.e&&T.d>25,gapA:S.d,gapB:T.d}}
+
+/* ---------- 3. Signs ---------- */
+const SIGN={closed:'<circle cx="16" cy="16" r="15" fill="#fff"/><circle cx="16" cy="16" r="13.6" fill="#c8102e"/><rect x="7" y="13.4" width="18" height="5.2" rx=".6" fill="#fff"/>',
+delay:'<path d="M16 2.4 30.4 28H1.6Z" fill="#fff" stroke="#fff" stroke-width="3" stroke-linejoin="round"/><path d="M16 3.6 29 27H3Z" fill="#fff" stroke="#c8102e" stroke-width="3" stroke-linejoin="round"/><circle cx="17.4" cy="11.6" r="1.8" fill="#16191d"/><path d="m16.6 14-3.4 4 2.6 2.2-1.4 4.4M16 15.4l4 3.6M10 24.6h3M18.6 24.8c.4-2.4 4-2.8 5-.1Z" fill="#16191d" stroke="#16191d" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
+oneway:'<rect x="1" y="1" width="30" height="30" rx="5" fill="#fff"/><rect x="2.4" y="2.4" width="27.2" height="27.2" rx="4" fill="#0a5bb0"/><path d="M16 6 23.6 14.6H19V26h-6V14.6H8.4Z" fill="#fff"/>',
+minor:'<circle cx="16" cy="16" r="12" fill="#fff"/><circle cx="16" cy="16" r="10.4" fill="#6d757d"/><circle cx="16" cy="16" r="3.4" fill="#fff"/>'};
+const sign=(c,k='')=>`<svg class="${k}" viewBox="0 0 32 32" aria-hidden="true">${SIGN[c]}</svg>`;
+
+/* ---------- 4. The map: two engines, one interface ---------- */
+const ISLAND=[31300,62950,49050,74150];
+const pads=()=>innerWidth>=760?{t:40,b:40,l:460,r:60}:{t:90+0,b:Math.min($('sheet').offsetHeight+30,innerHeight*.72),l:34,r:34};
+function CanvasMap(box,{onMove,onTap}){ // own engine: preview, drawn over a stored picture of the island
+ const cv=document.createElement('canvas'),c=cv.getContext('2d');box.append(cv);let W=1,H=1,v={x:40500,y:68300,s:.03},items=[],raf=0,anim=0;
+ const im=SNAP.base.map(b=>{const i=new Image();i.onload=()=>redraw();i.src=b.src;return{...b,i}});
+ const lim=()=>{v.s=Math.min(Math.max(v.s,.012),2.2);v.x=Math.min(Math.max(v.x,31000),49400);v.y=Math.min(Math.max(v.y,62900),74300)};
+ const px=(x,y)=>[W/2+(x-v.x)*v.s,H/2-(y-v.y)*v.s];
+ function draw(){raf=0;const d=Math.min(devicePixelRatio||1,3);W=box.clientWidth;H=box.clientHeight;if(cv.width!==Math.round(W*d)||cv.height!==Math.round(H*d)){cv.width=Math.round(W*d);cv.height=Math.round(H*d)}
+  c.setTransform(d,0,0,d,0,0);c.fillStyle='#a0cde2';c.fillRect(0,0,W,H);c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
+  for(const b of im)if(b.i.naturalWidth&&v.s>=(b.from||0)){const[x0,y0]=px(b.box[0],b.box[3]),[x1,y1]=px(b.box[2],b.box[1]);c.drawImage(b.i,x0,y0,x1-x0,y1-y0)}
+  c.lineJoin=c.lineCap='round';const w=Math.min(Math.max(3.4+Math.log2(v.s/.02)*1.15,3.4),10);
+  for(const pass of[0,1])for(const t of items){c.globalAlpha=t.dim?.3:1;c.beginPath();for(const l of t.lines)l.forEach((p,i)=>{const q=px(p[0],p[1]);i?c.lineTo(q[0],q[1]):c.moveTo(q[0],q[1])});
+   const k=w*(t.on?1.5:1);c.setLineDash([]);if(!pass){c.strokeStyle='#fff';c.lineWidth=k+3.5;c.stroke()}else{c.strokeStyle=t.color;c.lineWidth=k;if(t.dash)c.setLineDash([1,k*2]);c.stroke()}}
+  c.setLineDash([]);c.globalAlpha=1;onMove()}
+ const redraw=()=>raf||(raf=requestAnimationFrame(draw));
+ const zoom=(k,x,y)=>{const wx=v.x+(x-W/2)/v.s,wy=v.y-(y-H/2)/v.s;v.s*=k;lim();v.x=wx-(x-W/2)/v.s;v.y=wy+(y-H/2)/v.s;lim();redraw()};
+ const P=new Map();let moved=0,last=0,vx=0,vy=0;
+ box.addEventListener('pointerdown',e=>{cancelAnimationFrame(anim);box.setPointerCapture(e.pointerId);P.set(e.pointerId,[e.clientX,e.clientY]);if(P.size===1){moved=0;vx=vy=0}else moved=99});
+ box.addEventListener('pointermove',e=>{const o=P.get(e.pointerId);if(!o)return;const n=[e.clientX,e.clientY];
+  if(P.size===1){const dx=n[0]-o[0],dy=n[1]-o[1];moved+=Math.hypot(dx,dy);if(moved>5){v.x-=dx/v.s;v.y+=dy/v.s;vx=dx;vy=dy;last=e.timeStamp;lim();redraw()}}
+  else{const q=[...P].find(([i])=>i!==e.pointerId)[1],a=Math.hypot(o[0]-q[0],o[1]-q[1]),b=Math.hypot(n[0]-q[0],n[1]-q[1]);v.x-=(n[0]-o[0])/2/v.s;v.y+=(n[1]-o[1])/2/v.s;if(a>8)zoom(b/a,(n[0]+q[0])/2,(n[1]+q[1])/2)}
+  P.set(e.pointerId,n)});
+ let tapT=0;const up=e=>{if(!P.delete(e.pointerId)||P.size||e.type!=='pointerup')return;
+  if(moved<8){if(e.timeStamp-tapT<300){zoom(2,e.clientX,e.clientY);tapT=0}else{tapT=e.timeStamp;tap(e.clientX,e.clientY)}}
+  else if(moved<90000&&e.timeStamp-last<60&&!matchMedia('(prefers-reduced-motion:reduce)').matches){const go=()=>{v.x-=vx/v.s;v.y+=vy/v.s;vx*=.92;vy*=.92;lim();redraw();if(Math.hypot(vx,vy)>.4)anim=requestAnimationFrame(go)};go()}};
+ box.addEventListener('pointerup',up);box.addEventListener('pointercancel',up);
+ box.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(-e.deltaY*.0018),e.clientX,e.clientY)},{passive:false});
+ function tap(x,y){let best=null,bd=18;for(const t of items){if(!t.id)continue;for(const l of t.lines)for(let i=1;i<l.length;i++){const a=px(...l[i-1]),b=px(...l[i]),dx=b[0]-a[0],dy=b[1]-a[1],u=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy||1))),d=Math.hypot(a[0]+u*dx-x,a[1]+u*dy-y);if(d<=bd){bd=d;best=t.id}}}onTap(best,[v.x+(x-W/2)/v.s,v.y-(y-H/2)/v.s])}
+ new ResizeObserver(redraw).observe(box);
+ return{project:p=>px(p[0],p[1]),scale:()=>v.s,set(l){items=l;redraw()},
+  fit(b,quick){W=box.clientWidth;H=box.clientHeight;const p=pads(),iw=Math.max(W-p.l-p.r,60),ih=Math.max(H-p.t-p.b,60),s=Math.min(iw/Math.max(b[2]-b[0],220),ih/Math.max(b[3]-b[1],220),1.3);
+   const to={s,x:(b[0]+b[2])/2-((p.l+iw/2)-W/2)/s,y:(b[1]+b[3])/2+((p.t+ih/2)-H/2)/s},fr={...v},t0=performance.now();cancelAnimationFrame(anim);
+   if(quick||matchMedia('(prefers-reduced-motion:reduce)').matches){v=to;return redraw()}
+   const st=t=>{const k=Math.min(1,(t-t0)/450),e=1-(1-k)**3;v={s:fr.s*(to.s/fr.s)**e,x:fr.x+(to.x-fr.x)*e,y:fr.y+(to.y-fr.y)*e};redraw();if(k<1)anim=requestAnimationFrame(st)};anim=requestAnimationFrame(st)}}}
+function LiveMap(box,{onMove,onTap,onWhere}){ // MapLibre with OpenFreeMap streets
+ const bb=b=>[toLL(b[0],b[1]),toLL(b[2],b[3])],padding=()=>{const p=pads();return{top:p.t,bottom:p.b,left:p.l,right:p.r}};
+ const m=new maplibregl.Map({container:box,style:'https://tiles.openfreemap.org/styles/liberty',bounds:bb(ISLAND),fitBoundsOptions:{padding:30},maxBounds:[[-2.6,48.98],[-1.65,49.45]],minZoom:8,maxZoom:19,dragRotate:false,pitchWithRotate:false,attributionControl:false});
+ m.touchZoomRotate.disableRotation();const geo=new maplibregl.GeolocateControl({positionOptions:{enableHighAccuracy:true,maximumAge:2000},fitBoundsOptions:{maxZoom:16.5},trackUserLocation:true});m.addControl(geo,'bottom-right');
+ let follow=false;geo.on('trackuserlocationstart',()=>follow=true);geo.on('trackuserlocationend',()=>follow=false);
+ geo.on('geolocate',e=>onWhere&&onWhere(toXY(e.coords.longitude,e.coords.latitude),e.coords.accuracy));geo.on('outofmaxbounds',()=>{follow=false;onWhere&&onWhere(null,0,'You’re not in Jersey, so your dot won’t show')});geo.on('error',()=>{follow=false;onWhere&&onWhere(null,0,'Can’t get your location')});
+ let ready=false,items=[];
+ const fc=()=>({type:'FeatureCollection',features:items.map((t,i)=>({type:'Feature',properties:{id:t.id||'',color:t.color,w:t.on?1.5:1,o:t.dim?.3:1,dash:!!t.dash,z:i},geometry:{type:'MultiLineString',coordinates:t.lines.map(l=>l.map(p=>toLL(p[0],p[1])))}}))});
+ const W=(k,a)=>['interpolate',['linear'],['zoom'],10,['+',['*',3.4,['get','w']],a],15,['+',['*',8,['get','w']],a],18,['+',['*',13,['get','w']],a]];
+ m.on('load',()=>{m.addSource('w',{type:'geojson',data:fc()});const lay={'line-join':'round','line-cap':'round','line-sort-key':['get','z']};
+  m.addLayer({id:'w-case',type:'line',source:'w',layout:lay,paint:{'line-color':'#fff','line-width':W(1,3.5),'line-opacity':['get','o']}});
+  m.addLayer({id:'w-line',type:'line',source:'w',filter:['!',['get','dash']],layout:lay,paint:{'line-color':['get','color'],'line-width':W(1,0),'line-opacity':['get','o']}});
+  m.addLayer({id:'w-dash',type:'line',source:'w',filter:['get','dash'],layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':['get','color'],'line-width':W(1,0),'line-dasharray':[.1,2],'line-opacity':['get','o']}});
+  ready=true;onMove()});
+ m.on('move',onMove);m.on('resize',onMove);
+ m.on('click',e=>{const w=toXY(e.lngLat.lng,e.lngLat.lat);if(!ready)return onTap(null,w);const r=14,f=m.queryRenderedFeatures([[e.point.x-r,e.point.y-r],[e.point.x+r,e.point.y+r]],{layers:['w-line']});onTap(f.map(x=>x.properties.id).find(Boolean)||null,w)});
+ return{follow:()=>{if(!follow)geo.trigger()},project:p=>{const q=m.project(toLL(p[0],p[1]));return[q.x,q.y]},set(l){items=l;if(ready)m.getSource('w').setData(fc())},fit:(b,quick)=>m.fitBounds(bb(b),{padding:padding(),maxZoom:16.5,duration:quick?0:600})}}
+
+/* ---------- 5. The screen ---------- */
+let all=[],div=new Map(),sel=null,open=false,okAt=null,fail=false,view=[],capped=false;
+const pref={when:'now',closed:true,delay:true,oneway:true,minor:false};
+try{Object.assign(pref,JSON.parse(localStorage.getItem('jrw')||'{}'))}catch{}
+const WIN={now:['Now',null],week:['7 days',7],month:['30 days',30]};
+const live=p=>{const n=nowS();return p.s<=n&&p.e>=n};
+const inWin=p=>{const n=nowS(),d=WIN[pref.when]?.[1];return p.e>=n&&p.s<=(d?plus(n,d):n)};
+const inTime=g=>g.ph.some(inWin),match=g=>{const q=norm($('q').value);return!q||norm(g.road+' '+g.parish+' '+g.by+' '+g.proj).includes(q)};
+const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[’'`.]/g,'').toLowerCase().trim();
+const ORD=['minor','oneway','delay','closed'];
+const startMap=(box,on)=>{try{return SNAP?CanvasMap(box,on):window.maplibregl?LiveMap(box,on):null}catch(e){console.warn('Map:',e);return null}};
+const map=startMap($('map'),{onMove:()=>place(),onTap:(id,p)=>{if(R.on)return R.drive||setPt(p);if(id)pick(id);else if(sel)pick(null);else{shut()}},onWhere:(p,acc,msg)=>where(p,acc,msg)});
+$('cred').innerHTML=SNAP?'Roads and base map: Government of Jersey':'Road works: <a href="https://roadworks.gov.je/trafficreport/">Government of Jersey</a> · <a href="https://openfreemap.org">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/">OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+
+const LABS=SNAP?[['St Helier',42050,65750,0],['St Aubin',37500,65900,0],['Gorey',47650,67050,0],['St Ouen',34700,71100,0],['St Mary',37700,71500,0],['St John',39900,72150,0],['Trinity',43000,70700,0],['St Martin',46100,69250,0],['St Peter',36300,68700,0],['St Lawrence',39300,68600,0],['St Saviour',43800,67200,0],['Grouville',46100,65400,0],['St Clement',45800,64200,0],['St Brelade',36000,65300,0],['Airport',35550,67800,0]]:[];
+const labs=LABS.map(l=>{const e=document.createElement('div');e.className='lab';e.textContent=l[0];$('pins').append(e);return{e,p:[l[1],l[2]]}});
+let pins=new Map();
+/* route screen */
+const R={on:false,A:null,B:null,me:false,act:'A',when:'',res:null,note:'',busy:false,drive:false,left:null,msg:''};
+/* driving view: how much of the route is left, and keeping the screen on */
+let lock=null;
+async function awake(){if(R.drive&&!document.hidden&&!lock)try{const l=await navigator.wakeLock.request('screen');if(!R.drive)return l.release();lock=l;l.addEventListener('release',()=>{lock=null})}catch{}}
+function where(p,acc,msg){if(!R.drive)return;if(!p){R.msg=msg;return routeUI()}
+ const x=R.res;if(!x?.lines)return;let bd=1e9,done=0,s=0;for(const l of x.lines){const[d,m]=near(l,p);if(d<bd-1){bd=d;done=s+m}s+=len(l)}
+ R.msg=bd>Math.max(80,(acc||0)*1.5)?'Off the route':'';R.left=R.msg?R.left:Math.max(0,s-done);if(!R.msg&&R.left<40)R.msg='You’re there';routeUI()}
+function drive(on){R.drive=on;R.msg='';R.left=null;R.note='';if(on){map.follow?.();awake()}else if(lock){lock.release();lock=null}render()}
+document.addEventListener('visibilitychange',awake);
+const flags=['A','B'].map(k=>{const e=document.createElement('div');e.className='flag';e.textContent=k;e.hidden=true;$('pins').append(e);return{e,k}});
+const inJersey=p=>p[0]>30800&&p[0]<49800&&p[1]>62500&&p[1]<74600;
+const mins=s=>{const m=Math.max(1,Math.round(s/60));return m<60?m+' min':Math.floor(m/60)+' h '+m%60+' min'},km=m=>m<950?Math.max(10,Math.round(m/10)*10)+' m':(m/1609.344).toFixed(1)+' miles';
+const names=a=>[...new Set(a.map(g=>g.road))];
+function setPt(p){if(!inJersey(p)){R.note='Pick a point on the island.';return render()}R[R.act]=p;if(R.act==='A')R.me=false;R.act=!R.A?'A':!R.B?'B':R.act;R.note='';work()}
+function locate(){if(!navigator.geolocation||SNAP){return}R.note='Finding you…';render();navigator.geolocation.getCurrentPosition(g=>{const p=toXY(g.coords.longitude,g.coords.latitude);if(!R.on)return;
+  if(!inJersey(p))R.note='You’re not in Jersey right now, so tap the map to set your start.';else if(!R.A){R.A=p;R.me=true;R.act='B';R.note=''}work()},()=>{R.note='Couldn’t get your location. Tap the map to set your start.';render()},{enableHighAccuracy:true,timeout:12000,maximumAge:30000})}
+async function work(){render();if(!R.A||!R.B)return;R.busy=true;render();
+ try{await loadNet()}catch(e){console.warn('Road network:',e);R.busy=false;R.res=null;R.note='Couldn’t load the road network from gov.je. Check your connection and try again.';return render()}
+ const w=R.when?R.when.replace(/-/g,'').replace('T',' ').replace(':',''):nowS(),C=cover(w),x=solve(R.A,R.B,C),u=solve(R.A,R.B,new Map());
+ R.busy=false;R.res=x?{...x,usual:u?.time,miss:u?[...new Set([...u.used].flatMap(e=>C.get(e)?.shut?C.get(e).jobs.filter(g=>g.cat==='closed'):[]))]:[]}:{none:true};render();if(x)map?.fit(bbox(x.lines))}
+function routeUI(){const el=$('rt');el.hidden=!R.on;document.body.classList.toggle('routing',R.on);$('go').hidden=R.on||!!sel||!map;el.classList.toggle('dv',R.drive);if(!R.on)return;
+ if(R.drive){const x=R.res,m=R.left??x.dist,warn=R.msg||R.note||(x.tmp.length?'Check signs for temporary one-ways':'');
+  if(!$('dt')){el.innerHTML='<div class="dvr"><div><strong id="dt"></strong><small id="dm" role="status"></small></div><button id="dx">End</button></div>';$('dx').onclick=()=>drive(false)}
+  $('dt').textContent=R.msg==='You’re there'?'You’re there':mins(x.time*m/(x.dist||1))+' · '+km(m);$('dm').className=R.msg&&R.msg!=='You’re there'||R.note?'off':'';$('dm').textContent=R.msg==='You’re there'?'':warn||'Follow the purple line and the road signs';return}
+ const x=R.res,row=(k,t)=>`<button class="pt" data-k="${k}" aria-pressed="${R.act===k}"><b>${k}</b><span class="${R[k]?'':'no'}">${t}</span></button>`;
+ let o='';if(R.busy)o='<p>Working out the route…</p>';else if(x?.none)o='<p class="w">No open route found between those points. Try moving a pin to a different road.</p>';else if(x&&R.A&&R.B){const more=x.usual!=null?Math.round((x.time-x.usual)/60):0;
+  o=`<div class="big">${mins(x.time)} <small>${km(x.dist)}</small></div><p>${x.miss.length?`Goes round ${x.miss.length===1?'the closure on':'closures on'} <strong>${esc(names(x.miss).join(', '))}</strong>${more>0?`, about ${more} min longer than usual`:''}.`:'No closures on the usual route.'}</p>`
+  +(R.when?'':'<button class="solid" id="dg">Start driving view</button>')
+  +(x.tmp.length?`<p class="w"><strong>Check the signs.</strong> There’s a temporary one-way on ${esc(names(x.tmp).join(', '))}, and the feed doesn’t say which direction. This route may go against it.</p>`:'')
+  +(x.slow.length?`<p>Expect delays on ${esc(names(x.slow).join(', '))}.</p>`:'')
+  +(x.cutA||x.cutB?`<p class="w">${x.cutA&&x.cutB?'Both pins are':x.cutA?'Your start is':'Your destination is'} on a closed road, or can only be reached through one. This route uses the nearest road you can reach, ${km(Math.max(x.cutA?x.gapA:0,x.cutB?x.gapB:0))} away.</p>`:x.gapA>60||x.gapB>60?'<p>A pin isn’t on a road, so the route uses the nearest one.</p>':'')
+  +`<ol>${x.by.map(b=>`<li><span>${esc(b.n)}</span><small>${km(b.m)}</small></li>`).join('')}</ol><p style="font-size:14px;color:var(--soft);margin-top:10px">Times are estimates with no live traffic. Always follow the road signs.</p>`}
+ const act=document.activeElement?.id,top=el.scrollTop;
+ el.innerHTML=`<header><h2>Plan a route</h2>${R.A||R.B?'<button class="ic" id="rs" aria-label="Swap start and end"><svg viewBox="0 0 24 24"><path d="M7 4v15M3.5 15.5 7 19l3.5-3.5M17 20V5M13.5 8.5 17 5l3.5 3.5"/></svg></button>':''}<button class="ic" id="rx" aria-label="Close route"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+ ${row('A',R.A?(R.me?'Your location':'Start pin'):'Tap the map to set your start')}${row('B',R.B?'Destination pin':R.act==='B'?'Tap the map to drop your destination':'Destination')}
+ <label>Leaving<input type="datetime-local" id="rw" value="${R.when||nowS().replace(/^(\d{4})(\d\d)(\d\d) (\d\d)(\d\d)$/,'$1-$2-$3T$4:$5')}"></label>${R.note?`<p class="w" role="status">${esc(R.note)}</p>`:''}${o}`;
+ el.scrollTop=top;if(act&&$(act))$(act).focus();
+ if($('dg'))$('dg').onclick=()=>drive(true);
+ $('rx').onclick=()=>{Object.assign(R,{on:false,A:null,B:null,me:false,act:'A',res:null,note:'',when:''});render()};
+ if($('rs'))$('rs').onclick=()=>{[R.A,R.B]=[R.B,R.A];R.me=false;R.act=!R.A?'A':'B';work()};
+ $('rw').onchange=e=>{R.when=e.target.value;const d=R.when.replace(/-/g,'').slice(0,8);R.note=d>plus(nowS(),30).slice(0,8)?'Road works are only loaded for the next 30 days, so later closures may be missing.':d<nowS().slice(0,8)?'That day has passed. Finished jobs aren’t loaded.':'';work()};
+ el.querySelectorAll('.pt').forEach(b=>b.onclick=()=>{R.act=b.dataset.k;render()})}
+$('go').onclick=()=>{R.on=true;sel=null;open=false;$('fil').hidden=true;$('fb').setAttribute('aria-expanded',false);R.act='A';render();locate();loadNet().catch(()=>{})};
+function drawPins(){for(const[id,p]of pins)if(!view.some(g=>g.id===id)){p.e.remove();pins.delete(id)}
+ for(const g of view){let p=pins.get(g.id);if(!p){const e=document.createElement('button');e.className='pin';e.innerHTML=sign(g.cat);e.setAttribute('aria-label',CAT[g.cat].n+': '+g.road+', '+g.parish);e.onclick=()=>pick(g.id);$('pins').append(e);pins.set(g.id,p={e})}p.g=g;p.e.classList.toggle('on',sel===g.id)}}
+function place(){if(!map){for(const p of pins.values())p.e.hidden=true;return}for(const f of flags){const q=R.on&&R[f.k];f.e.hidden=!q;if(q){const[x,y]=map.project(q);f.e.style.transform=`translate(${x}px,${y}px)`}}const used=[];const top=[...pins.values()].sort((a,b)=>(b.g.id===sel)-(a.g.id===sel)||ORD.indexOf(b.g.cat)-ORD.indexOf(a.g.cat));
+ for(const p of top){const[x,y]=map.project(p.g.at),off=x<-20||y<-20||x>innerWidth+20||y>innerHeight+20,hit=p.g.id!==sel&&used.some(u=>Math.hypot(u[0]-x,u[1]-y)<27);
+  p.e.hidden=off||hit;if(!p.e.hidden){used.push([x,y]);p.e.style.transform=`translate(${x}px,${y}px)`}}
+ for(const l of labs){const[x,y]=map.project(l.p);l.e.style.transform=`translate(${x}px,${y}px) translate(-50%,-50%)`;const big=map.scale()>.12;l.e.hidden=big||used.some(u=>Math.abs(u[0]-x)<50&&Math.abs(u[1]-y)<22)}}
+function lines(){if(!map)return;const S=view.find(g=>g.id===sel),out=[];
+ for(const c of ORD)for(const g of view)if(g.cat===c&&g!==S)out.push({id:g.id,lines:g.lines,color:CAT[c].c,dim:S&&g.proj!==S.proj||R.on&&!!R.res&&g.cat!=='closed'});
+ if(S){const d=(div.get(S.proj)||[]).filter(inWin);if(d.length)out.push({lines:d.flatMap(x=>x.lines),color:'#16191d',dash:true});out.push({id:S.id,lines:S.lines,color:CAT[S.cat].c,on:true})}
+ if(R.on&&R.res?.lines)out.push({lines:R.res.lines,color:'#5b21a6',on:true});map.set(out)}
+const cnt=(c,l=all)=>l.filter(g=>g.cat===c&&inTime(g)).length,pl=(n,a,b)=>`${n} ${n===1?a:b}`;
+function render(){
+ view=all.filter(g=>pref[g.cat]&&inTime(g)&&match(g));if(sel&&!view.some(g=>g.id===sel))sel=null;
+ const x=c=>view.filter(g=>g.cat===c).length,q=$('q').value.trim();
+ const bits=[pref.closed&&x('closed')+' closed',pref.delay&&pl(x('delay'),'delay','delays'),pref.oneway&&x('oneway')+' one-way',pref.minor&&x('minor')+' minor'].filter(Boolean);
+ $('sum').textContent=!okAt?(fail?'Road works could not be loaded':'Loading road works…'):q?pl(view.length,'result','results')+` for “${q}”`:bits.join(' · ')||'Nothing selected to show';
+ const u=$('upd');u.className=fail||capped?'warn':'';
+ u.textContent=SNAP?'Preview, real data from 24 Dec, '+clock(SNAP.at):fail?(okAt?`Can’t reach gov.je. Showing ${day(okAt)}, ${clock(okAt)}`:'Can’t reach gov.je. Trying again shortly'):okAt?(capped?'Too many works to list them all. ':'')+'Updated '+clock(okAt)+(pref.when==='now'?'':', next '+WIN[pref.when][0]):'Contacting gov.je';
+ $('seg').innerHTML=Object.entries(WIN).map(([k,w])=>`<button data-w="${k}" aria-pressed="${pref.when===k}">${w[0]}</button>`).join('');
+ $('togs').innerHTML=Object.entries(CAT).map(([k,c])=>`<button class="tog" role="switch" data-c="${k}" aria-checked="${!!pref[k]}">${sign(k,'s')}<span>${c.n}</span>${SNAP&&k==='minor'?'':`<b>${cnt(k)}</b>`}<i></i></button>`).join('');
+ if(SNAP)$('togs').querySelector('[data-c=minor]').hidden=true;
+ $('body').innerHTML=view.length?[...view].sort((a,b)=>ORD.indexOf(b.cat)-ORD.indexOf(a.cat)||a.road.localeCompare(b.road)).map(g=>`<button class="row" data-id="${esc(g.id)}">${sign(g.cat)}<span><strong>${esc(g.road)}</strong><small>${esc(g.parish)} · ${span(g)}</small></span></button>`).join(''):`<p class="empty">${okAt?(q?'No road works match that search in the time you picked.':'No road works to show. Try a longer time window in Filters.'):'Road works appear here once they load.'}</p>`;
+ detail();const o=open&&!sel;$('body').hidden=!o;$('peek').hidden=!!sel||R.on;$('sheet').classList.toggle('open',o);$('peek').setAttribute('aria-expanded',o);$('home').hidden=(!!sel||R.on)&&innerWidth<760;
+ $('cred').hidden=(!!sel||o||R.on)&&innerWidth<760;routeUI();
+ drawPins();lines();place()}
+const range=g=>{const p=g.ph.filter(inWin),l=p.length?p:g.ph;return[l.reduce((a,b)=>b.s<a?b.s:a,l[0].s),l.reduce((a,b)=>b.e>a?b.e:a,l[0].e)]};
+const span=g=>{const[s,e]=range(g);return s>nowS()?(s.slice(0,8)===e.slice(0,8)?`${day(s)}, ${clock(s)} to ${clock(e)}`:`from ${day(s)} to ${day(e)}`):e.slice(0,8)===nowS().slice(0,8)?'until today, '+clock(e):'until '+day(e)};
+function detail(){const g=view.find(x=>x.id===sel);$('det').hidden=!g;if(!g)return;
+ const n=nowS(),[s,e]=range(g),D=864e5,left=Math.ceil((toDate(e)-toDate(n))/D),pc=s>n?0:Math.min(100,(toDate(n)-toDate(s))/(toDate(e)-toDate(s)||1)*100);
+ const ph=g.ph.filter(inWin),ty=[...new Set(ph.map(p=>NICE[p.type]||tidy(p.type)))],ti=[...new Set(ph.map(p=>WHEN[p.timing]||tidy(p.timing)))].filter(Boolean);
+ const sib=all.filter(x=>x.proj===g.proj&&pref[x.cat]&&inTime(x)),hasDiv=(div.get(g.proj)||[]).some(inWin);
+ const rows=[['When',ti.join('. ')],['Traffic impact',g.tia],['Work',g.work],['Run by',g.by],['Reference',g.proj]].filter(r=>r[1]);
+ $('det').innerHTML=`<header>${sign(g.cat)}<div><div class="k" style="color:${g.cat==='delay'?'#8a5a00':CAT[g.cat].c}">${esc(ty.join(' / '))}</div><h1 tabindex="-1">${esc(g.road)}</h1><p>${esc(g.parish)}</p></div><button class="ic" id="x" aria-label="Close details"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+ <div class="until"><b>${s>n?'Starts '+day(s)+', '+clock(s):'Until '+day(e)+', '+clock(e)}</b><div class="prog"><i style="width:${pc}%;background:${CAT[g.cat].c}"></i></div><small>${s>n?'Ends '+day(e)+', '+clock(e):`Since ${day(s)} · ${left<=1?'less than a day':left+' days'} left`}</small></div>
+ <dl>${rows.map(r=>`<dt>${r[0]}</dt><dd>${esc(r[1])}</dd>`).join('')}${hasDiv?'<dt>Diversion</dt><dd>Black dotted line on the map</dd>':''}</dl>
+ <div class="more">${sib.length>1?`<button id="sib">Show all ${sib.length} roads in this job</button>`:''}<a href="${REPORT}" target="_blank" rel="noopener">Official report</a></div>`;
+ $('x').onclick=()=>pick(null);if($('sib'))$('sib').onclick=()=>{$('q').value='';render();map?.fit(bbox(sib.flatMap(x=>x.lines)))}}
+function pick(id){sel=id;open=false;$('fil').hidden=true;$('fb').setAttribute('aria-expanded',false);if(document.activeElement===$('q'))$('q').blur();render();$('det').scrollTop=0;const g=view.find(x=>x.id===id);if(g){$('det').querySelector('h1').focus({preventScroll:true});map?.fit(g.box)}}
+function shut(){if(open||!$('fil').hidden){open=false;$('fil').hidden=true;$('fb').setAttribute('aria-expanded',false);render()}document.activeElement?.blur?.()}
+const save=()=>{try{localStorage.setItem('jrw',JSON.stringify(pref))}catch{}};
+$('peek').onclick=()=>{open=!open;$('fil').hidden=true;render()};
+$('body').onclick=e=>{const r=e.target.closest('[data-id]');if(r)pick(r.dataset.id)};
+$('fb').onclick=()=>{const h=$('fil').hidden;$('fil').hidden=!h;$('fb').setAttribute('aria-expanded',h);if(h){sel=null;open=false;render()}};
+$('seg').onclick=e=>{const b=e.target.closest('[data-w]');if(b){pref.when=b.dataset.w;save();render();$('seg').querySelector(`[data-w=${pref.when}]`).focus()}};
+$('togs').onclick=e=>{const b=e.target.closest('[data-c]');if(b){const k=b.dataset.c;pref[k]=!pref[k];save();render();$('togs').querySelector(`[data-c=${k}]`).focus()}};
+$('q').oninput=()=>{sel=null;open=!!$('q').value.trim();render()};
+$('q').onkeydown=e=>{if(e.key==='Enter'){$('q').blur();if(view.length===1)pick(view[0].id);else if(view.length)map?.fit(bbox(view.flatMap(g=>g.lines)))}};
+$('home').onclick=()=>map?.fit(ISLAND);
+addEventListener('keydown',e=>{if(e.key==='Escape')sel?pick(null):shut()});
+
+let busy=false,first=true;
+async function load(){if(busy)return;busy=true;
+ try{const j=await pull(),b=build(j);all=b.jobs;div=b.div;capped=!!j.exceededTransferLimit;okAt=nowS();fail=false;if(R.on&&!R.when&&R.res?.used&&net){const C=cover(nowS());R.note=[...R.res.used].some(e=>C.get(e)?.shut)?'A road on this route is now closed. Plan it again when it’s safe':''}if(!SNAP)try{localStorage.setItem('jrw-last',JSON.stringify({at:okAt,j}))}catch{}}
+ catch(e){console.warn('Road works feed:',e);fail=true;if(!okAt)try{const c=JSON.parse(localStorage.getItem('jrw-last'));if(c){const b=build(c.j);all=b.jobs;div=b.div;okAt=c.at}}catch{}}
+ busy=false;render();if(first){first=false;map?.fit(innerWidth<innerHeight?[37300,64300,45700,71300]:ISLAND,true)}}
+new ResizeObserver(()=>{if(!open&&!sel&&(!R.on||R.drive))document.documentElement.style.setProperty('--peek',$('sheet').offsetHeight+'px')}).observe($('sheet'));
+load();
+if(!SNAP){setInterval(()=>document.hidden||load(),REFRESH_MS);document.addEventListener('visibilitychange',()=>document.hidden||load());addEventListener('online',load)}
+if(!map)$('map').innerHTML='<p style="padding:120px 24px;font-weight:600">The street map could not load. Check your connection and refresh. The list below still works.</p>';
+}
+</script>
+</body>
+</html>

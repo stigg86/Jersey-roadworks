@@ -4,6 +4,8 @@ A full-screen map of road closures, delays and one-way systems in Jersey, Channe
 
 Everything is in `index.html`. There is no build step and no server.
 
+`route-test.html` is a test copy that also plans routes round road works. It is kept separate until it has been tried on the road.
+
 ## Status
 
 Prototype. Tested with a copy of real data from 24 December 2026 and a stand-in map.
@@ -34,6 +36,15 @@ The feed is publicly readable, but no reuse terms have been found yet.
 - Minor works (signs only, or no traffic control) are off by default. Turn them on in Filters.
 
 The app lists more closures than the [official summary report](https://roadworks.gov.je/trafficreport/), because it includes small ones such as scaffolding.
+
+## Route planner (test)
+
+- Runs on the phone. It downloads the government's [road network layer](https://roadworks.gov.je/arcgis/rest/services/JSW/MapServer/18) the first time it is used, then keeps it for 14 days.
+- Closed roads are never used. Temporary one-ways are avoided where possible, because the feed does not give their direction.
+- Times are estimates from speed limits and typical delays (`PACE` and `HOLD` in the code). There is no live traffic and no automatic re-routing.
+- The driving view follows your GPS dot and keeps the screen on.
+
+To check in Jersey: GPS dot, driving view, journey times, temporary one-ways, and routes across the whole island.
 
 ## Running it
 
